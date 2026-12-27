@@ -1,3 +1,5 @@
+import { zone } from "./zones.js";
+import { partner, plan } from "./routing.js";
 import { randomUUID } from "node:crypto";
 import type { Express } from "express";
 import { Prisma, type Rider } from "@prisma/client";
@@ -76,21 +78,44 @@ export async function dispatch(id: string) {
     const restaurant = await tx.restaurant.findUniqueOrThrow({
       where: { id: o.restaurant_id },
     });
-    const radius = Math.min(
-      env.DISPATCH_MAX_RADIUS_KM,
-      env.DISPATCH_RADIUS_KM * 2 ** Math.min(o.attempts, 8),
-    );
+    const surge =
+      env.ENABLE_SURGE_DISPATCH &&
+      JSON.parse((await redis.get("zones")) ?? "{}")[zone(restaurant)]?.high;
+    const radius = surge
+      ? env.DISPATCH_MAX_RADIUS_KM
+      : Math.min(
+          env.DISPATCH_MAX_RADIUS_KM,
+          env.DISPATCH_RADIUS_KM * 2 ** Math.min(o.attempts, 8),
+        );
     const candidates = await nearby(restaurant.lat, restaurant.lng, radius);
-    if (candidates.length) {
+    while (candidates.length) {
       const ids = Prisma.join(candidates.map(([r]) => Prisma.sql`${r}::uuid`));
-      // One order lock, then at most one rider lock. Locked riders are temporarily unavailable.
+      // Inspect candidates in distance order. SKIP LOCKED avoids waiting on another batch planner.
       const [rider] = await tx.$queryRaw<
         Rider[]
       >`SELECT r.* FROM unnest(ARRAY[${ids}]) WITH ORDINALITY c(id,rank)
  JOIN riders r ON r.id=c.id WHERE r.occupied+r.reserved<r.capacity
  AND NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id=${id}::uuid AND d.rider_id=r.id AND d.status='EXPIRED' AND d.expires>clock_timestamp()-interval '60 seconds')
  ORDER BY c.rank LIMIT 1 FOR UPDATE OF r SKIP LOCKED`;
-      if (rider && (await position(rider.id))) {
+      if (!rider) break;
+      const pos = await position(rider.id);
+      const index = candidates.findIndex(([r]) => r === rider.id);
+      if (!pos) {
+        candidates.splice(index, 1);
+        continue;
+      }
+      if (env.ENABLE_ORDER_BATCHING && rider.occupied + rider.reserved) {
+        const second = await partner(tx, rider.id, o, true);
+        if (
+          rider.occupied + rider.reserved >= 2 ||
+          !second ||
+          !plan(pos, { ...o, restaurant }, second)
+        ) {
+          candidates.splice(index, 1);
+          continue;
+        }
+      }
+      {
         const offer = randomUUID(),
           distance = Number(candidates.find(([r]) => r === rider.id)![1]);
         await tx.rider.update({
@@ -115,7 +140,8 @@ export async function dispatch(id: string) {
       }
     }
     const next_try = new Date(
-      Date.now() + Math.min(8000, 500 * 2 ** Math.min(5, o.attempts)),
+      Date.now() +
+        Math.min(surge ? 2000 : 8000, 500 * 2 ** Math.min(5, o.attempts)),
     );
     await tx.order.update({
       where: { id },

@@ -1,3 +1,5 @@
+import { limit } from "./limits.js";
+import { admin } from "./admin.js";
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import { randomUUID } from "node:crypto";
@@ -66,10 +68,18 @@ app.get("/ready", async (req, res) => {
       ),
     );
 });
+app.use("/api/auth", limit("auth", 40));
 publicRoutes(app);
 app.post("/api/payments/webhook", webhook);
 app.use("/api", authenticate);
+app.use("/api", limit("general", 3000));
+app.post("/api/orders", limit("create", 700));
+app.post("/api/riders/:id/location", limit("location", 120));
+app.post("/api/riders/:id/offers/:offerId/accept", limit("accept", 300));
+app.post("/api/support/ask", limit("support", 60));
 orders(app);
+admin(app);
+
 tracking(app);
 support(app);
 riders(app);

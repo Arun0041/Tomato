@@ -1,3 +1,4 @@
+import { refresh } from "./zones.js";
 import { Worker } from "bullmq";
 import { setTimeout as wait } from "node:timers/promises";
 import { db, env, queue, redis, log, connection, close } from "./core.js";
@@ -43,6 +44,7 @@ async function publish() {
 }
 async function reconcile() {
   await cleanup();
+  await refresh();
   const missing = await db.$queryRaw<
     { id: string }[]
   >`SELECT o.id FROM orders o WHERE status='READY'

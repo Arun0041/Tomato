@@ -4,18 +4,8 @@ import { db, env, redis, uuid, log, type Actor } from "./core.js";
 import { visible } from "./orders.js";
 import { position } from "./dispatch.js";
 import { allow } from "./auth.js";
-export type Point = { lat: number; lng: number };
-export function km(a: Point, b: Point) {
-  const rad = Math.PI / 180;
-  const h =
-    Math.sin(((a.lat - b.lat) * rad) / 2) ** 2 +
-    Math.cos(a.lat * rad) *
-      Math.cos(b.lat * rad) *
-      Math.sin(((a.lng - b.lng) * rad) / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(Math.min(1, h)));
-}
-export const minutes = (distance: number) =>
-  Math.ceil((distance * env.ROAD_FACTOR * 60) / env.SPEED_KMH);
+import { partner, plan, minutes } from "./routing.js";
+import { km } from "./routing.js";
 export async function snapshot(id: string, actor: Actor) {
   const order = await visible(id, actor);
   const restaurant = await db.restaurant.findUniqueOrThrow({
@@ -29,6 +19,13 @@ export async function snapshot(id: string, actor: Actor) {
         ? km(pos, order)
         : km(pos, restaurant) + km(restaurant, order),
     );
+  if (pos && order.rider_id && env.ENABLE_ORDER_BATCHING) {
+    const second = await partner(db, order.rider_id, order, false);
+    if (second) {
+      const route = plan(pos, { ...order, restaurant }, second);
+      eta_minutes = route ? minutes(route.distances[id]) : null;
+    }
+  }
   return {
     ...order,
     order_id: id,
