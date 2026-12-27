@@ -1,0 +1,45 @@
+x-app: &app
+  build: .
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://tomato:${POSTGRES_PASSWORD:?required}@postgres:5432/tomato
+    REDIS_URL: redis://redis:6379
+    NODE_ENV: production
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes: ['pg:/var/lib/postgresql/data']
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD','pg_isready','-U','tomato']
+      interval: 3s
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes: ['cache:/data']
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD','redis-cli','ping']
+      interval: 3s
+  api:
+    <<: *app
+    command: sh -c "node_modules/.bin/prisma migrate deploy && exec node dist/apps/api/src/server.js"
+    ports: ['127.0.0.1:3000:3000']
+    healthcheck:
+      test: ['CMD','node','-e',"fetch('http://localhost:3000/health').then(r=>process.exit(+!r.ok))"]
+      interval: 10s
+  worker:
+    <<: *app
+    command: node dist/apps/api/src/worker.js
+    depends_on:
+      api: {condition: service_healthy}
+volumes:
+  pg:
+  cache:

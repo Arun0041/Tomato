@@ -1,0 +1,1 @@
+{"compilerOptions":{"strict":true,"module":"NodeNext","target":"ES2023","rootDir":".","outDir":"dist","skipLibCheck":true,"esModuleInterop":true,"jsx":"react-jsx","types":["node","vite/client"]},"include":["apps/**/*.ts","apps/**/*.tsx","scripts/**/*.ts"]}

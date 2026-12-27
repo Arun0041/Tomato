@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum Status {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+enum Decision {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+  REJECTED
+}
+
+model User {
+  id       String   @id @default(uuid()) @db.Uuid
+  email    String?  @unique
+  password String?
+  role     Role
+  created  DateTime @default(now())
+
+  @@map("users")
+}
+
+model Restaurant {
+  id  String @id @db.Uuid
+  lat Float
+  lng Float
+
+  @@map("restaurants")
+}
+
+model Rider {
+  id       String @id @db.Uuid
+  capacity Int
+  reserved Int    @default(0)
+  occupied Int    @default(0)
+
+  @@map("riders")
+}
+
+model Order {
+  id            String    @id @default(uuid()) @db.Uuid
+  customer_id   String    @db.Uuid
+  restaurant_id String    @db.Uuid
+  total         Int
+  lat           Float
+  lng           Float
+  status        Status    @default(PLACED)
+  paid          Boolean   @default(false)
+  created       DateTime  @default(now())
+  updated       DateTime  @default(now()) @updatedAt
+  ready_at      DateTime?
+  attempts      Int       @default(0)
+  next_try      DateTime  @default(now())
+
+  @@index([status, next_try])
+  @@index([customer_id])
+  @@index([created])
+  @@map("orders")
+}
+
+model Item {
+  id       String @id @default(uuid()) @db.Uuid
+  order_id String @db.Uuid
+  name     String
+  quantity Int
+  price    Int
+
+  @@index([order_id])
+  @@map("order_items")
+}
+
+model History {
+  id       String   @id @default(uuid()) @db.Uuid
+  order_id String   @db.Uuid
+  status   Status
+  created  DateTime @default(now())
+
+  @@unique([order_id, status])
+  @@map("order_status_history")
+}
+
+model Offer {
+  id       String    @id @default(uuid()) @db.Uuid
+  order_id String    @db.Uuid
+  rider_id String    @db.Uuid
+  status   Decision  @default(PENDING)
+  distance Float
+  created  DateTime  @default(dbgenerated("clock_timestamp()"))
+  expires  DateTime
+  accepted DateTime?
+
+  @@index([rider_id, status])
+  @@index([order_id, expires])
+  @@index([status, expires])
+  @@map("dispatch_offers")
+}
+
+model Assignment {
+  order_id String   @id @db.Uuid
+  rider_id String   @db.Uuid
+  offer_id String   @unique @db.Uuid
+  created  DateTime @default(now())
+  active   Boolean  @default(true)
+
+  @@index([rider_id, active])
+  @@map("assignments")
+}
+
+model Payment {
+  order_id String   @id @db.Uuid
+  amount   Int
+  created  DateTime @default(now())
+
+  @@map("payments")
+}
+
+model Webhook {
+  id       String   @id
+  order_id String   @db.Uuid
+  hash     String
+  created  DateTime @default(now())
+
+  @@map("webhook_events")
+}
+
+model Key {
+  customer_id String   @db.Uuid
+  key         String
+  hash        String
+  order_id    String   @unique @db.Uuid
+  created     DateTime @default(now())
+
+  @@id([customer_id, key])
+  @@map("idempotency_keys")
+}
+
+model Outbox {
+  id       String   @id @default(uuid()) @db.Uuid
+  order_id String   @db.Uuid
+  kind     String
+  due      DateTime @default(now())
+
+  @@index([due])
+  @@map("outbox_events")
+}
+
+model Incident {
+  order_id String   @db.Uuid
+  reason   String
+  created  DateTime @default(now())
+
+  @@id([order_id, reason])
+  @@map("delay_incidents")
+}
