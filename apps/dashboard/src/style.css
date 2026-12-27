@@ -26,6 +26,21 @@ button:disabled {
     gap: 10px;
   }
 }
+.demo-entry {
+  border-bottom: 1px solid #e5e8ec;
+  margin-bottom: 4px;
+}
+.demo-entry .primary:hover,
+a.primary:hover {
+  background: #b93222;
+  color: white;
+}
+.demo-banner {
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: #854510;
+  background: #fff2d9;
+}
 body {
   font: 14px/1.5 system-ui;
   color: #252b33;

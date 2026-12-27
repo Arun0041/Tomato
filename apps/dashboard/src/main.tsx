@@ -100,11 +100,18 @@ const teamEmail =
   location.hostname === "tomato.vectorbase.in"
     ? "admin@tomato.vectorbase.in"
     : "";
+const hasDemo = import.meta.env.VITE_TEAM_DEMO === "true";
+const demo =
+  hasDemo && new URLSearchParams(location.search).get("demo") === "1";
 function App() {
   const [payment, filterPayment] = useState(""),
     [action, setAction] = useState(""),
     [simError, setSimError] = useState("");
-  const runInput = React.useRef({ orders: 200, riders: 100, ignore: 0.03 });
+  const runInput = React.useRef({
+    orders: demo ? 8 : 200,
+    riders: demo ? 4 : 100,
+    ignore: demo ? 0 : 0.03,
+  });
   const request = React.useRef(0);
   const simulationVersion = React.useRef(0);
   const [stopping, setStopping] = useState(false);
@@ -113,7 +120,7 @@ function App() {
   const [token, setToken] = useState(""),
     [error, setError] = useState(""),
     [data, setData] = useState<Data>(),
-    [page, go] = useState(0),
+    [page, go] = useState(demo ? 8 : 0),
     [query, search] = useState(""),
     [filter, setFilter] = useState(""),
     [selected, select] = useState(""),
@@ -124,10 +131,10 @@ function App() {
     body?: unknown,
     method = body ? "POST" : "GET",
   ) {
-    const r = await fetch("/api/" + path, {
+    const r = await fetch((demo ? "/demo/api/" : "/api/") + path, {
       method,
       headers: {
-        Authorization: "Bearer " + token,
+        ...(demo ? {} : { Authorization: "Bearer " + token }),
         "Content-Type": "application/json",
       },
       body: body ? JSON.stringify(body) : undefined,
@@ -144,7 +151,7 @@ function App() {
     return value;
   }
   useEffect(() => {
-    if (!token) return;
+    if (!token && !demo) return;
     let alive = true,
       timer: number;
     async function poll() {
@@ -184,10 +191,16 @@ function App() {
       (page === 1 || page === 7) &&
       data?.orders.length &&
       !data.orders.some((x) => x.id === selected)
-    )
-      select(data.orders[0].id);
+    ) {
+      if (demo && page === 1) {
+        const active = data.orders.find(
+          (order) => !["DELIVERED", "CANCELLED"].includes(order.status),
+        );
+        if (active) select(active.id);
+      } else select(data.orders[0].id);
+    }
   }, [page, data, selected]);
-  if (!token)
+  if (!token && !demo)
     return (
       <main className="grid min-h-screen place-items-center p-4">
         <form
@@ -210,6 +223,17 @@ function App() {
           <h1>
             Tomato <small>Operations</small>
           </h1>
+          {hasDemo && (
+            <div className="demo-entry">
+              <a className="primary block text-center" href="?demo=1">
+                Open team demo
+              </a>
+              <p>
+                No password needed. Try live tracking and the simulator with
+                sample orders.
+              </p>
+            </div>
+          )}
           <label htmlFor="team-email">Admin email</label>
           <input
             id="team-email"
@@ -255,6 +279,7 @@ function App() {
         start ? runInput.current : undefined,
         start ? "POST" : "DELETE",
       );
+      if (demo && start) select("");
       const simulator = await api("admin/simulator");
       setStopping(!start && simulator.running);
       setData((d) => (d ? { ...d, simulator } : d));
@@ -351,12 +376,17 @@ function App() {
           <BookOpen size={17} />
           API documentation
         </a>
-        <button onClick={() => location.reload()}>
+        <button
+          onClick={() => (demo ? location.assign("/ops/") : location.reload())}
+        >
           <LogOut size={17} />
-          Sign out
+          {demo ? "Exit demo" : "Sign out"}
         </button>
       </aside>
       <main className="grow min-w-0 p-5 lg:p-10">
+        {demo && (
+          <p className="demo-banner">Team demo · Shared sample data only</p>
+        )}
         <header>
           <h1>{nav[page]}</h1>
           <small>
@@ -391,6 +421,7 @@ function App() {
                   riders={data.riders}
                   id={o?.id ?? ""}
                   token={token}
+                  demo={demo}
                 />
               </section>
             )}
@@ -591,10 +622,27 @@ function App() {
                 )}
               </section>
             )}
-            {page === 8 && (
+            {page === 8 && hasDemo && !demo && (
               <section>
-                <h2>Evaluation traffic</h2>
-                <p>Creates persistent test orders and signed mock payments.</p>
+                <h2>Simulator</h2>
+                <p>
+                  Run signed mock payments, delivery assignments and moving
+                  riders in the isolated demo. Your production data stays
+                  separate.
+                </p>
+                <a href="?demo=1" className="primary inline-block">
+                  Open team demo
+                </a>
+              </section>
+            )}
+            {page === 8 && (!hasDemo || demo) && (
+              <section>
+                <h2>{demo ? "Simulate deliveries" : "Evaluation traffic"}</h2>
+                <p>
+                  {demo
+                    ? "Choose up to 30 orders and 15 riders. Start a run, then open Live operations to follow a rider."
+                    : "Creates persistent test orders and signed mock payments."}
+                </p>
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -613,7 +661,7 @@ function App() {
                   <input
                     type="number"
                     min="1"
-                    max="300"
+                    max={demo ? 30 : 300}
                     aria-label="Order count"
                     required
                     name="orders"
@@ -624,7 +672,7 @@ function App() {
                   <input
                     type="number"
                     min="1"
-                    max="100"
+                    max={demo ? 15 : 100}
                     aria-label="Rider count"
                     required
                     name="riders"

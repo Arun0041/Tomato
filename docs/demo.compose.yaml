@@ -1,0 +1,65 @@
+name: tomato-demo
+x-logs: &logs
+  driver: json-file
+  options: {max-size: "5m", max-file: "2"}
+x-app: &app
+  image: tomato-local:4a40a4b
+  restart: unless-stopped
+  logging: *logs
+  cpus: 0.65
+  mem_limit: 220m
+  environment:
+    PORT: 3000
+    NODE_ENV: production
+    DATABASE_URL: postgresql://demo:${DEMO_DB_PASSWORD:?required}@demo-db:5432/tomato_demo?connection_limit=4
+    REDIS_URL: redis://demo-cache:6379
+    JWT_SECRET: ${DEMO_JWT_SECRET:?required}
+    WEBHOOK_SECRET: ${DEMO_WEBHOOK_SECRET:?required}
+    ENABLE_EVAL_ENDPOINTS: 'true'
+    DISPATCH_WORKER_CONCURRENCY: 3
+    LOG_LEVEL: warn
+    NODE_OPTIONS: --max-old-space-size=100
+  volumes:
+    - ./dist:/app/dist:ro
+services:
+  demo-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logs
+    command: postgres -c shared_buffers=16MB -c max_connections=25 -c work_mem=1MB
+    environment:
+      POSTGRES_DB: tomato_demo
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?required}
+    volumes: ['data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD','pg_isready','-U','demo','-d','tomato_demo']
+      interval: 5s
+  demo-cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logs
+    command: redis-server --maxmemory 40mb --maxmemory-policy noeviction --appendonly yes
+    volumes: ['cache:/data']
+    healthcheck:
+      test: ['CMD','redis-cli','ping']
+      interval: 5s
+  demo-api:
+    <<: *app
+    depends_on:
+      demo-db: {condition: service_healthy}
+      demo-cache: {condition: service_healthy}
+    ports: ['127.0.0.1:3100:3100']
+    command: sh -c "node_modules/.bin/prisma migrate deploy && exec node dist/apps/api/src/demo.js"
+    healthcheck:
+      test: ['CMD','node','-e',"fetch('http://127.0.0.1:3000/health').then(r=>process.exit(+!r.ok))"]
+      interval: 15s
+      start_period: 10s
+  demo-worker:
+    <<: *app
+    command: node dist/apps/api/src/worker.js
+    depends_on:
+      demo-api: {condition: service_healthy}
+volumes:
+  data:
+  cache:
