@@ -70,6 +70,8 @@ publicRoutes(app);
 app.post("/api/payments/webhook", webhook);
 app.use("/api", authenticate);
 orders(app);
+tracking(app);
+support(app);
 riders(app);
 app.use(() => {
   throw new Fault(404, "NOT_FOUND");
@@ -99,14 +101,15 @@ const errors: ErrorRequestHandler = (err, req, res, next) => {
     },
     "request failed",
   );
-  res
-    .status(fault.status)
-    .json({
-      error: {
-        code: fault.code,
-        message: fault.message,
-        request_id: req.requestId,
-      },
-    });
+  res.status(fault.status).json({
+    error: {
+      code: fault.code,
+      message: fault.message,
+      request_id: req.requestId,
+    },
+  });
 };
 app.use(errors);
+
+import { tracking } from "./tracking.js";
+import { support } from "./support.js";

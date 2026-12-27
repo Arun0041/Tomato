@@ -5,6 +5,8 @@ const server = app.listen(env.PORT, () =>
 );
 for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, () => {
-    server.close(() => void close());
+    server.close(() => void Promise.all([subscriber.quit(), close()]));
     setTimeout(() => server.closeAllConnections(), 5000).unref();
   });
+
+import { subscriber } from "./tracking.js";
