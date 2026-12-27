@@ -242,6 +242,12 @@ add(
 );
 for (const name of ["health", "ready"])
   add("get", "/" + name, "Check " + name, z.looseObject({}), undefined, true);
+add(
+  "post",
+  "/api/riders/{id}/offline",
+  "End rider availability until the next ping",
+  z.object({ ok: bool }),
+);
 export const specification = {
   openapi: "3.1.0",
   info: {

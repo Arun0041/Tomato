@@ -41,7 +41,9 @@ export function simulation(
     capacityViolations: 0,
     finished: false,
   };
-  let stopped = false;
+  let stopped = false,
+    interrupted = false;
+  const owners = new Map<string, { customer: Actor; restaurant: Actor }>();
   const ids = new Set<string>(),
     assigned = new Set<string>(),
     ignored = new Set<string>(),
@@ -106,6 +108,7 @@ export function simulation(
       const { id } = await post();
       stats.created++;
       ids.add(id);
+      owners.set(id, { customer: c, restaurant: r });
       if ((await post()).id !== id) stats.idempotencyViolations++;
       await call(
         "payments/webhook",
@@ -194,6 +197,31 @@ export function simulation(
     await Promise.all(polling);
     await Promise.all(tasks);
     const where = { order_id: { in: [...ids] } };
+    // Finish accepted trips first, then withdraw this run's remaining orders through the regular API.
+    await Promise.allSettled(
+      actors.riders.map((r) => call("riders/" + r.id + "/offline", r, {})),
+    );
+    if (interrupted) {
+      const open = await db.order.findMany({
+        where: {
+          id: { in: [...ids] },
+          status: { in: ["PLACED", "ACCEPTED", "READY"] },
+        },
+      });
+      for (const o of open) {
+        const owner = owners.get(o.id)!;
+        try {
+          await status(
+            o.id,
+            "CANCELLED",
+            o.status === "PLACED" ? owner.customer : owner.restaurant,
+          );
+          stats.cancelled++;
+        } catch {
+          /* call records errors */
+        }
+      }
+    }
     const offers = await db.offer.findMany({ where });
     const data = await db.order.findMany({ where: { id: { in: [...ids] } } });
     const latency = offers
@@ -209,6 +237,7 @@ export function simulation(
     stats.finished = true;
     return {
       ...stats,
+      interrupted,
       unassigned: stats.created - stats.cancelled - stats.assigned,
       ignored: ignored.size,
       timeouts: offers.filter((o) => o.status === "EXPIRED").length,
@@ -225,6 +254,7 @@ export function simulation(
   return {
     stats,
     stop() {
+      interrupted = true;
       stopped = true;
     },
     run,

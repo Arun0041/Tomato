@@ -1,4 +1,31 @@
 @import "tailwindcss";
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (max-width: 767px) {
+  aside {
+    display: flex;
+    align-items: center;
+    overflow: auto;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  aside h1 {
+    display: none;
+  }
+  aside button,
+  aside a {
+    flex: none;
+    width: auto !important;
+  }
+  main {
+    padding: 12px !important;
+  }
+  header {
+    gap: 10px;
+  }
+}
 body {
   font: 14px/1.5 system-ui;
   color: #252b33;

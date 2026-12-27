@@ -78,15 +78,19 @@ export function admin(app: Express) {
     const assignments = await db.assignment.findMany({
       where: { order_id: { in: ids } },
     });
+    const payments = await db.payment.findMany({
+      where: { order_id: { in: ids } },
+    });
     const result = [];
     for (const o of orders) {
       const a = assignments.find((a) => a.order_id === o.id);
       const live = a?.active ? await snapshot(o.id, req.actor) : null;
       result.push({
         ...o,
+        payment: payments.find((p) => p.order_id === o.id) ?? null,
         restaurant: restaurants.find((r) => r.id === o.restaurant_id),
         rider_id: a?.rider_id,
-        eta_minutes: live?.eta_minutes ?? null,
+        eta_minutes: live?.eta_minutes ?? (o.status === "DELIVERED" ? 0 : null),
         history: history.filter((h) => h.order_id === o.id),
       });
     }

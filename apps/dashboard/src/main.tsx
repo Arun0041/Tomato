@@ -70,7 +70,10 @@ function Table({ rows }: { rows: Row[] }) {
           {rows.map((r, i) => (
             <tr key={i}>
               {Object.entries(r).map(([k, v]) => (
-                <td key={k} title={String(v)}>
+                <td
+                  key={k}
+                  title={React.isValidElement(v) ? undefined : String(v ?? "")}
+                >
                   {React.isValidElement(v)
                     ? v
                     : typeof v === "string" && v.length === 36
@@ -85,7 +88,24 @@ function Table({ rows }: { rows: Row[] }) {
     </div>
   );
 }
+function Countdown({ expires }: { expires: string }) {
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{Math.max(0, Math.ceil((Date.parse(expires) - now) / 1000))} s</>;
+}
 function App() {
+  const [payment, filterPayment] = useState(""),
+    [action, setAction] = useState(""),
+    [simError, setSimError] = useState("");
+  const runInput = React.useRef({ orders: 200, riders: 100, ignore: 0.03 });
+  const request = React.useRef(0);
+  const simulationVersion = React.useRef(0);
+  const [stopping, setStopping] = useState(false);
+  const [answerId, answered] = useState("");
+
   const [token, setToken] = useState(""),
     [error, setError] = useState(""),
     [data, setData] = useState<Data>(),
@@ -109,7 +129,14 @@ function App() {
       body: body ? JSON.stringify(body) : undefined,
     });
     const value = await r.json();
-    if (!r.ok) throw Error(value.error.message);
+    if (r.status === 401 && token) {
+      setToken("");
+      setData(undefined);
+      show("");
+      request.current++;
+      throw Error("Session expired. Sign in again.");
+    }
+    if (!r.ok) throw Error(value.error?.message ?? "Request failed");
     return value;
   }
   useEffect(() => {
@@ -118,6 +145,7 @@ function App() {
       timer: number;
     async function poll() {
       try {
+        const version = simulationVersion.current;
         const keys = [
           "orders",
           "stats",
@@ -127,7 +155,7 @@ function App() {
           "delays",
         ];
         const results = await Promise.all(keys.map((k) => api("admin/" + k)));
-        if (alive) {
+        if (alive && version === simulationVersion.current) {
           setData(
             Object.fromEntries(keys.map((k, i) => [k, results[i]])) as Data,
           );
@@ -144,6 +172,17 @@ function App() {
       clearTimeout(timer);
     };
   }, [token]);
+  useEffect(() => {
+    if (!data?.simulator.running) setStopping(false);
+  }, [data?.simulator.running]);
+  useEffect(() => {
+    if (
+      (page === 1 || page === 7) &&
+      data?.orders.length &&
+      !data.orders.some((x) => x.id === selected)
+    )
+      select(data.orders[0].id);
+  }, [page, data, selected]);
   if (!token)
     return (
       <main className="grid min-h-screen place-items-center">
@@ -179,7 +218,37 @@ function App() {
         </form>
       </main>
     );
-  const o = data?.orders.find((x) => x.id === selected) ?? data?.orders[0];
+  const filtered =
+    data?.orders.filter(
+      (x) =>
+        (!filter || x.status === filter) &&
+        (!payment || (x.paid ? "Paid" : "Pending") === payment) &&
+        [x.id, x.customer_id, x.restaurant_id, x.rider_id].some((v) =>
+          v?.includes(query.trim().toLowerCase()),
+        ),
+    ) ?? [];
+  const list = [2, 5].includes(page) ? filtered : data?.orders;
+  const o = list?.find((x) => x.id === selected) ?? list?.[0];
+  async function simulationControl(start: boolean) {
+    simulationVersion.current++;
+    setAction(start ? "Starting…" : "Stopping…");
+    setSimError("");
+    try {
+      await api(
+        "admin/simulator",
+        start ? runInput.current : undefined,
+        start ? "POST" : "DELETE",
+      );
+      const simulator = await api("admin/simulator");
+      setStopping(!start && simulator.running);
+      setData((d) => (d ? { ...d, simulator } : d));
+    } catch (err) {
+      setSimError(String(err));
+    } finally {
+      simulationVersion.current++;
+      setAction("");
+    }
+  }
   const s = data?.stats ?? {};
   const ratio = (a: number, b: number) =>
     b ? ((100 * a) / b).toFixed(1) + "%" : "—";
@@ -199,6 +268,7 @@ function App() {
   };
   const picker = (
     <select
+      aria-label="Select order"
       value={o?.id ?? ""}
       onChange={(e) => {
         select(e.target.value);
@@ -246,7 +316,15 @@ function App() {
             <button
               className={i === page ? "active" : ""}
               key={n}
-              onClick={() => go(i)}
+              onClick={() => {
+                if (page !== i) {
+                  search("");
+                  setFilter("");
+                  filterPayment("");
+                  go(i);
+                  window.scrollTo(0, 0);
+                }
+              }}
             >
               <Icon size={17} />
               {n}
@@ -308,6 +386,7 @@ function App() {
                   placeholder="Search order or actor"
                 />
                 <select
+                  aria-label="Order status"
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                 >
@@ -316,34 +395,59 @@ function App() {
                     <option key={s}>{s}</option>
                   ))}
                 </select>
+                {page === 5 && (
+                  <select
+                    aria-label="Payment status"
+                    value={payment}
+                    onChange={(e) => filterPayment(e.target.value)}
+                  >
+                    <option value="">All payments</option>
+                    <option>Paid</option>
+                    <option>Pending</option>
+                  </select>
+                )}
+                <p>
+                  {filtered.length} matching{" "}
+                  {filtered.length === 1 ? "order" : "orders"} · Latest 300
+                </p>
                 <Table
-                  rows={data.orders
-                    .filter(
-                      (x) =>
-                        (!filter || x.status === filter) &&
-                        [x.id, x.customer_id, x.restaurant.id, x.rider_id].some(
-                          (v) => v?.includes(query),
-                        ),
-                    )
-                    .map((x) => ({
-                      order: (
-                        <button onClick={() => select(x.id)}>
-                          {x.id.slice(0, 8)}
-                        </button>
-                      ),
-                      status: x.status,
-                      total: x.total,
-                      payment: x.paid ? "Paid" : "Pending",
-                      customer: x.customer_id,
-                      restaurant: x.restaurant.id,
-                      rider: x.rider_id,
-                      ETA: x.eta_minutes,
-                      created: new Date(x.created).toLocaleString(),
-                    }))}
+                  rows={filtered.map((x) => ({
+                    order: (
+                      <button
+                        title={x.id}
+                        className={o?.id === x.id ? "active" : ""}
+                        onClick={() => {
+                          select(x.id);
+                          show("");
+                          document
+                            .getElementById("timeline")
+                            ?.scrollIntoView({ block: "nearest" });
+                        }}
+                      >
+                        {x.id.slice(0, 8)}
+                      </button>
+                    ),
+                    status: x.status,
+                    total: x.total,
+                    payment: x.paid ? "Paid" : "Pending",
+                    ...(page === 5
+                      ? {
+                          received: x.payment?.amount,
+                          paid_at: x.payment
+                            ? new Date(x.payment.created).toLocaleString()
+                            : null,
+                        }
+                      : {}),
+                    customer: x.customer_id,
+                    restaurant: x.restaurant.id,
+                    rider: x.rider_id,
+                    ETA: x.eta_minutes,
+                    created: new Date(x.created).toLocaleString(),
+                  }))}
                 />
                 {o && (
                   <>
-                    <h2>Timeline · {o.id}</h2>
+                    <h2 id="timeline">Timeline · {o.id}</h2>
                     {o.history.map((h) => (
                       <p key={h.status}>
                         {new Date(h.created).toLocaleTimeString()} · {h.status}
@@ -356,10 +460,24 @@ function App() {
             {page === 3 && (
               <section>
                 <Table
-                  rows={data.riders.map(({ position, ...r }) => ({
-                    ...r,
-                    assignments: r.assignments.join(", "),
-                  }))}
+                  rows={[...data.riders]
+                    .sort(
+                      (a, b) =>
+                        Number(!!b.position) - Number(!!a.position) ||
+                        b.occupied - a.occupied,
+                    )
+                    .map(({ position, ...r }) => ({
+                      id: r.id,
+                      status: r.status,
+                      capacity: r.capacity,
+                      occupied: r.occupied,
+                      reserved: r.reserved,
+                      available: r.available,
+                      last_seen: r.last_seen
+                        ? new Date(r.last_seen).toLocaleString()
+                        : null,
+                      assignments: r.assignments.join(", "),
+                    }))}
                 />
               </section>
             )}
@@ -379,17 +497,20 @@ function App() {
                   <h2>Offers</h2>
                   <Table
                     rows={data.dispatch.offers.map((r) => ({
-                      ...r,
-                      seconds:
-                        r.status === "PENDING"
-                          ? Math.max(
-                              0,
-                              Math.ceil(
-                                (Date.parse(String(r.expires)) - Date.now()) /
-                                  1000,
-                              ),
-                            )
-                          : null,
+                      order: r.order_id,
+                      rider: r.rider_id,
+                      status: r.status,
+                      remaining:
+                        r.status === "PENDING" ? (
+                          <Countdown expires={String(r.expires)} />
+                        ) : null,
+                      km: r.distance,
+                      retries: r.attempts,
+                      latency_ms: r.latency_ms,
+                      offer: r.id,
+                      created: r.created,
+                      expires: r.expires,
+                      accepted: r.accepted,
                     }))}
                   />
                 </section>
@@ -417,22 +538,25 @@ function App() {
                     <form
                       onSubmit={async (e) => {
                         e.preventDefault();
+                        const serial = ++request.current;
+                        answered(o.id);
                         show("Checking order…");
                         try {
                           const r = await api("support/ask", {
                             order_id: o.id,
                             question,
                           });
-                          show(
-                            [
-                              r.answer,
-                              r.source,
-                              ...r.tools,
-                              r.delay_reason,
-                            ].join(" · "),
-                          );
+                          if (serial === request.current)
+                            show(
+                              [
+                                r.answer,
+                                r.source,
+                                ...r.tools,
+                                r.delay_reason,
+                              ].join(" · "),
+                            );
                         } catch (e) {
-                          show(String(e));
+                          if (serial === request.current) show(String(e));
                         }
                       }}
                     >
@@ -444,7 +568,7 @@ function App() {
                       />
                       <button className="primary">Ask</button>
                     </form>
-                    <p>{answer}</p>
+                    <p role="status">{answerId === o.id ? answer : ""}</p>
                   </>
                 ) : (
                   <p>No orders yet</p>
@@ -461,15 +585,12 @@ function App() {
                     const values = Object.fromEntries(
                       new FormData(e.currentTarget),
                     );
-                    try {
-                      await api("admin/simulator", {
-                        orders: +values.orders,
-                        riders: +values.riders,
-                        ignore: +values.ignore,
-                      });
-                    } catch (e) {
-                      setError(String(e));
-                    }
+                    runInput.current = {
+                      orders: +values.orders,
+                      riders: +values.riders,
+                      ignore: +values.ignore,
+                    };
+                    await simulationControl(true);
                   }}
                 >
                   Orders{" "}
@@ -477,40 +598,62 @@ function App() {
                     type="number"
                     min="1"
                     max="300"
+                    aria-label="Order count"
+                    required
                     name="orders"
-                    defaultValue={200}
+                    disabled={!!action || data.simulator.running}
+                    defaultValue={runInput.current.orders}
                   />{" "}
                   Riders{" "}
                   <input
                     type="number"
                     min="1"
                     max="100"
+                    aria-label="Rider count"
+                    required
                     name="riders"
-                    defaultValue={100}
+                    disabled={!!action || data.simulator.running}
+                    defaultValue={runInput.current.riders}
                   />{" "}
                   Ignore fraction{" "}
                   <input
                     type="number"
+                    aria-label="Ignore fraction"
+                    required
                     name="ignore"
                     min="0"
                     max="1"
                     step=".01"
-                    defaultValue={0.03}
+                    disabled={!!action || data.simulator.running}
+                    defaultValue={runInput.current.ignore}
                   />
-                  <button className="primary" disabled={data.simulator.running}>
+                  <button
+                    className="primary"
+                    disabled={!!action || data.simulator.running}
+                  >
                     Start
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      api("admin/simulator", undefined, "DELETE").catch((e) =>
-                        setError(String(e)),
-                      )
-                    }
+                    disabled={!!action || stopping || !data.simulator.running}
+                    onClick={() => simulationControl(false)}
                   >
                     Stop
                   </button>
                 </form>
+                <p role="status">
+                  {action ||
+                    (data.simulator.running
+                      ? stopping
+                        ? "Stopping…"
+                        : "Running"
+                      : data.simulator.stats?.interrupted
+                        ? "Stopped"
+                        : data.simulator.stats?.finished
+                          ? "Completed"
+                          : "Idle")}
+                </p>
+                {simError && <p role="alert">{simError}</p>}
                 <Table
                   rows={Object.entries(data.simulator.stats ?? {}).map(
                     ([metric, value]) => ({ metric, value }),

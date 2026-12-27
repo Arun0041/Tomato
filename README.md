@@ -89,7 +89,7 @@ The stream emits snapshot, status, payment, assignment and location with current
 
 ## Tests and load drivers
 
-Use an isolated migrated database, Redis and evaluation settings. Run the worker during integration and concurrency tests. Tests start their own Supertest API. The CLI drivers need both processes and API_URL pointing to that API. They write through HTTP and read PostgreSQL for final timing and offer audits. Do not aim them at production. Each run persists data. Wait at least 60 seconds between load runs in the same region, or use independent test stacks.
+Use an isolated migrated database, Redis and evaluation settings. Run the worker during integration and concurrency tests. Tests start their own Supertest API. The CLI drivers need both processes and API_URL pointing to that API. They write through HTTP and read PostgreSQL for final timing and offer audits. Do not aim them at production. Each run persists data. The simulator now takes its riders offline after each run. Stop lets accepted deliveries finish and cancels the run's remaining open orders through authenticated status requests. If a process crashes, wait at least 60 seconds for stale riders to expire before repeating in that region.
 
 ```sh
 pnpm lint

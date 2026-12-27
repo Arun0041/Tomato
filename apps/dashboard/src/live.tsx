@@ -7,6 +7,8 @@ export type Order = Point & {
   restaurant: Point & { id: string };
   status: string;
   customer_id: string;
+  restaurant_id: string;
+  payment: { amount: number; created: string } | null;
   rider_id?: string;
   eta_minutes: number | null;
   created: string;
@@ -38,6 +40,12 @@ export function Live({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  const [latest, update] = useState<{
+    id: string;
+    status: string;
+    rider: (Point & { id: string }) | null;
+    eta_minutes: number | null;
+  }>();
   const [feed, setFeed] = useState<string[]>([]);
   useEffect(() => {
     if (!container.current) return;
@@ -70,14 +78,26 @@ export function Live({
     }
     for (const r of riders)
       if (r.position)
-        dot(r.position, r.available ? "#13875e" : "#e99515", "Rider " + r.id);
+        dot(
+          latest?.id === id && latest.rider?.id === r.id
+            ? latest.rider
+            : r.position,
+          r.available ? "#13875e" : "#e99515",
+          "Rider " + r.id,
+        );
     for (const o of orders) {
-      if (["CANCELLED", "DELIVERED"].includes(o.status)) continue;
+      if (o.id !== id && ["CANCELLED", "DELIVERED"].includes(o.status))
+        continue;
       dot(o.restaurant, "#ed4634", "Restaurant " + o.restaurant.id);
       dot(o, "#3846b9", "Customer " + o.customer_id);
-      const p = riders.find((r) => r.id === o.rider_id)?.position;
+      const active = latest?.id === o.id ? latest : o;
+      if (["DELIVERED", "CANCELLED"].includes(active.status)) continue;
+      const p =
+        "rider" in active
+          ? active.rider
+          : riders.find((r) => r.id === o.rider_id)?.position;
       if (p)
-        L.polyline(o.status === "READY" ? [p, o.restaurant, o] : [p, o], {
+        L.polyline(active.status === "READY" ? [p, o.restaurant, o] : [p, o], {
           dashArray: "4 6",
           weight: 2,
         })
@@ -87,10 +107,12 @@ export function Live({
     return () => {
       group.remove();
     };
-  }, [orders, riders]);
+  }, [orders, riders, id, latest]);
   useEffect(() => {
     if (!id) return;
     setFeed([]);
+    update(undefined);
+    let centered = false;
     const controller = new AbortController();
     const { signal } = controller;
     async function connect() {
@@ -114,8 +136,12 @@ export function Live({
               const raw = chunk.split("data: ")[1];
               if (!raw) continue;
               const data = JSON.parse(raw);
-              if (chunk.startsWith("event: snapshot"))
+              if (signal.aborted) return;
+              update(data);
+              if (!centered) {
                 map.current?.panTo(data.rider ?? data.restaurant);
+                centered = true;
+              }
               setFeed((old) => [
                 new Date(data.timestamp).toLocaleTimeString() +
                   " · " +
@@ -141,6 +167,12 @@ export function Live({
   }, [id, token]);
   return (
     <>
+      {latest?.id === id && (
+        <p>
+          {latest.status} · Rider {latest.rider?.id.slice(0, 8) ?? "—"} · ETA{" "}
+          {latest.eta_minutes ?? "—"} min
+        </p>
+      )}
       <div className="h-96 rounded-xl" ref={container} />
       <p>
         Green available · Amber busy · Red restaurant · Blue customer · Dashed

@@ -106,3 +106,24 @@ it("executes a scoped tool and refuses invented model text", async () => {
     server.close();
   }
 });
+
+it("takes a simulated rider out of dispatch immediately, then restores availability on ping", async () => {
+  const { rider, customer, near } = await setup(1);
+  const url = "/api/riders/" + rider.id;
+  await api
+    .post(url + "/offline")
+    .set(auth(customer.token))
+    .expect(403);
+  await api
+    .post(url + "/offline")
+    .set(auth(rider.token))
+    .expect(200);
+  const { position } = await import("../../src/dispatch.js");
+  expect(await position(rider.id)).toBeNull();
+  await api
+    .post(url + "/location")
+    .set(auth(rider.token))
+    .send(near)
+    .expect(200);
+  expect(await position(rider.id)).toEqual(near);
+});

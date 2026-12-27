@@ -198,6 +198,17 @@ export function riders(app: Express) {
     check(req.actor.id === uuid.parse(req.params.id));
     next();
   });
+  app.post("/api/riders/:id/offline", async (req, res) => {
+    const id = req.actor.id;
+    await redis
+      .multi()
+      .zrem("geo", id)
+      .zrem("seen", id)
+      .del("pos:" + id)
+      .publish("live", "location:" + id)
+      .exec();
+    res.json({ ok: true });
+  });
   app.post("/api/riders/:id/location", async (req, res) => {
     const { lat, lng } = point.parse(req.body),
       id = req.actor.id;
