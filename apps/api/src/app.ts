@@ -1,5 +1,6 @@
 import { limit } from "./limits.js";
 import { admin } from "./admin.js";
+import { docs } from "./docs.js";
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import { randomUUID } from "node:crypto";
@@ -69,6 +70,8 @@ app.get("/ready", async (req, res) => {
     );
 });
 app.use("/api/auth", limit("auth", 40));
+docs(app);
+app.use("/ops", express.static("apps/dashboard/dist"));
 publicRoutes(app);
 app.post("/api/payments/webhook", webhook);
 app.use("/api", authenticate);

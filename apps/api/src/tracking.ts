@@ -96,7 +96,11 @@ export function tracking(app: Express) {
         res.write(": heartbeat\n\n");
         send("snapshot");
       }, 15000);
+      const expiry = setInterval(() => {
+        if (Date.now() >= req.expires) res.end();
+      }, 1000);
       res.once("close", () => {
+        clearInterval(expiry);
         closed = true;
         streams--;
         clearInterval(heartbeat);

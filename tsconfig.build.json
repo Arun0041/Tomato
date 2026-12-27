@@ -1,0 +1,4 @@
+{
+ "extends":"./tsconfig.json",
+ "include":["apps/api/src/**/*.ts","apps/api/prisma/seed.ts","scripts/*.ts"]
+}

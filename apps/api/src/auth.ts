@@ -33,12 +33,15 @@ function sign({ id, role }: Actor) {
 export const authenticate: RequestHandler = (req, res, next) => {
   try {
     const token = req.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1] ?? "";
-    const claims = z.object({ sub: uuid, role: z.enum(Role) }).parse(
-      jwt.verify(token, env.JWT_SECRET, {
-        algorithms: ["HS256"],
-        issuer: "tomato",
-      }),
-    );
+    const claims = z
+      .object({ sub: uuid, role: z.enum(Role), exp: z.number() })
+      .parse(
+        jwt.verify(token, env.JWT_SECRET, {
+          algorithms: ["HS256"],
+          issuer: "tomato",
+        }),
+      );
+    req.expires = claims.exp * 1000;
     req.actor = { id: claims.sub, role: claims.role };
   } catch {
     throw new Fault(401, "UNAUTHORIZED");

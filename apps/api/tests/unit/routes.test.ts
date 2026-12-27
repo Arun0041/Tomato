@@ -2,8 +2,9 @@ import { it, expect, afterAll } from "vitest";
 import { km, minutes, plan } from "../../src/routing.js";
 import { classify } from "../../src/support.js";
 import { close } from "../../src/core.js";
-import { subscriber } from "../../src/tracking.js";
+import { subscribed, subscriber } from "../../src/tracking.js";
 afterAll(async () => {
+  await subscribed;
   await subscriber.quit();
   await close();
 });

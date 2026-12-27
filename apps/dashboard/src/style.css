@@ -1,0 +1,132 @@
+@import "tailwindcss";
+body {
+  font: 14px/1.5 system-ui;
+  color: #252b33;
+  background: #f6f7f9;
+}
+aside {
+  background: white;
+  padding: 26px 16px;
+  border-right: 1px solid #e5e8ec;
+  min-width: 225px;
+}
+@media (min-width: 768px) {
+  aside {
+    min-height: 100vh;
+  }
+}
+h1 {
+  font-weight: 730;
+  font-size: 26px;
+  letter-spacing: -1px;
+}
+aside h1 {
+  margin: 0 10px 30px;
+  color: #da3625;
+}
+aside span {
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+h2 {
+  font-size: 17px;
+  font-weight: 650;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+header small {
+  color: #188462;
+}
+small,
+p {
+  font-size: 13px;
+  color: #636e7d;
+}
+p {
+  margin: 12px 0;
+}
+section,
+.card {
+  background: white;
+  padding: 20px;
+  border: 1px solid #e5e8ec;
+  border-radius: 14px;
+}
+section {
+  margin-top: 16px;
+}
+button,
+a {
+  cursor: pointer;
+  color: #515b6b;
+  font-weight: 550;
+  padding: 10px;
+  border-radius: 8px;
+}
+aside button,
+aside a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 4px 0;
+}
+.active,
+button:hover,
+a:hover {
+  background: #fff0ec;
+  color: #c23421;
+}
+.primary {
+  background: #d73926;
+  color: white;
+  padding-inline: 20px;
+}
+input,
+select {
+  max-width: 100%;
+  border: 1px solid #dce0e5;
+  padding: 9px;
+  border-radius: 8px;
+  margin: 5px;
+}
+input[type="number"] {
+  width: 85px;
+}
+table {
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  white-space: nowrap;
+}
+td,
+th {
+  padding: 12px;
+  border-bottom: 1px solid #edf0f3;
+}
+th {
+  position: sticky;
+  top: 0;
+  background: #f8fafb;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.6px;
+}
+td[title="AVAILABLE"],
+td[title="DELIVERED"],
+td[title="Paid"] {
+  color: #108454;
+}
+td[title="PENDING"],
+td[title="EXPIRED"] {
+  color: #a86100;
+}
+[role="alert"] {
+  color: #bb3121;
+}

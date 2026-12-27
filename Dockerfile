@@ -11,5 +11,6 @@ COPY . .
 RUN pnpm generate && pnpm build
 FROM base
 COPY --from=build --chown=node:node /app /app
+ENV HOST=0.0.0.0
 USER node
 CMD ["node","dist/apps/api/src/server.js"]

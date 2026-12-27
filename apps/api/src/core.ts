@@ -81,6 +81,7 @@ declare global {
     interface Request {
       actor: Actor;
       requestId: string;
+      expires: number;
       raw?: Buffer;
     }
   }

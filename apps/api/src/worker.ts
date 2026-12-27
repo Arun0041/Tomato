@@ -44,7 +44,7 @@ async function publish() {
 }
 async function reconcile() {
   await cleanup();
-  await refresh();
+  if (env.ENABLE_SURGE_DISPATCH) await refresh();
   const missing = await db.$queryRaw<
     { id: string }[]
   >`SELECT o.id FROM orders o WHERE status='READY'

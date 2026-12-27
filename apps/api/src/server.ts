@@ -1,6 +1,6 @@
 import { app } from "./app.js";
 import { env, log, close } from "./core.js";
-const server = app.listen(env.PORT, () =>
+const server = app.listen(env.PORT, process.env.HOST ?? "127.0.0.1", () =>
   log.info({ port: env.PORT }, "listening"),
 );
 for (const signal of ["SIGINT", "SIGTERM"])

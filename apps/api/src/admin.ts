@@ -1,6 +1,8 @@
 import type { Express } from "express";
 import { z } from "zod";
 import { db, env, redis, queue, check } from "./core.js";
+import { credentials, password } from "./auth.js";
+import { point } from "./core.js";
 import { allow } from "./auth.js";
 import { snapshot, streams } from "./tracking.js";
 import { evidence } from "./support.js";
@@ -34,8 +36,29 @@ export const simInput = z.strictObject({
 });
 let running: ReturnType<typeof simulation> | undefined;
 let report: unknown = null;
+export const provision = z.discriminatedUnion("role", [
+  credentials.extend({
+    role: z.literal("RIDER"),
+    capacity: z.int().min(1).max(20),
+  }),
+  credentials.extend({ role: z.literal("RESTAURANT"), location: point }),
+]);
 export function admin(app: Express) {
   app.use("/api/admin", allow("ADMIN"));
+  app.post("/api/admin/accounts", async (req, res) => {
+    const input = provision.parse(req.body);
+    const encrypted = await password(input.password);
+    const user = await db.$transaction(async (tx) => {
+      const { id, role } = await tx.user.create({
+        data: { role: input.role, email: input.email, password: encrypted },
+      });
+      if (input.role === "RIDER")
+        await tx.rider.create({ data: { id, capacity: input.capacity } });
+      else await tx.restaurant.create({ data: { id, ...input.location } });
+      return { id, role };
+    });
+    res.json(user);
+  });
   app.get("/api/admin/riders", async (req, res) => {
     res.json(await fleet());
   });

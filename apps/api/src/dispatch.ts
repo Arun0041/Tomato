@@ -75,6 +75,8 @@ export async function dispatch(id: string) {
       await event(tx, id, "retry");
       return;
     }
+    // Duplicate recovery jobs should respect the current retry schedule.
+    if (o.attempts > 0 && o.next_try.getTime() > Date.now() + 20) return;
     const restaurant = await tx.restaurant.findUniqueOrThrow({
       where: { id: o.restaurant_id },
     });

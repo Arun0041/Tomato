@@ -5,7 +5,9 @@ import { app } from "../src/app.js";
 import { db, env, close } from "../src/core.js";
 import { subscriber } from "../src/tracking.js";
 export const api = request(app);
+const cleanup: Array<() => Promise<void>> = [];
 afterAll(async () => {
+  for (const run of cleanup) await run();
   await subscriber.quit();
   await close();
 });
@@ -53,6 +55,10 @@ export async function setup(n = 2, capacity = 1) {
     await pay(id).expect(200);
     await change(id, "ACCEPTED").expect(200);
     await change(id, "READY").expect(200);
+    cleanup.push(async () => {
+      const order = await db.order.findUnique({ where: { id } });
+      if (order?.status === "READY") await change(id, "CANCELLED").expect(200);
+    });
     return id as string;
   };
   return {
