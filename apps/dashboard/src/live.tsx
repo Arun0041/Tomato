@@ -32,13 +32,11 @@ export function Live({
   riders,
   id,
   token,
-  demo,
 }: {
   orders: Order[];
   riders: Rider[];
   id: string;
   token: string;
-  demo: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -120,13 +118,10 @@ export function Live({
     async function connect() {
       while (!signal.aborted) {
         try {
-          const r = await fetch(
-            (demo ? "/demo/api/orders/" : "/api/orders/") + id + "/track",
-            {
-              headers: demo ? {} : { Authorization: "Bearer " + token },
-              signal,
-            },
-          );
+          const r = await fetch("/api/orders/" + id + "/track", {
+            headers: { Authorization: "Bearer " + token },
+            signal,
+          });
           if (!r.ok) throw Error();
           const reader = r
             .body!.pipeThrough(new TextDecoderStream())
@@ -169,7 +164,7 @@ export function Live({
     }
     void connect();
     return () => controller.abort();
-  }, [id, token, demo]);
+  }, [id, token]);
   return (
     <>
       {latest?.id === id && (

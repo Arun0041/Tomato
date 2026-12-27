@@ -87,14 +87,6 @@ The stream emits snapshot, status, payment, assignment and location with current
 - The payment helper signs the exact JSON bytes of payment.succeeded with X-Signature t=unix_seconds,v1=hex_hmac_sha256 over timestamp, dot and body. The order amount must match. Default tolerance is 300 seconds. Identical signed retries return 200 with duplicate true. Reusing an ID with changed bytes returns 409. Forged or stale signatures return 401.
 - Each error has an error object with code, message and request_id. The request ID is also in X-Request-ID. Limits are per minute. Auth uses 40 per socket IP. Authenticated users have 3000 general requests, 700 creates, 120 pings, 300 accepts and 60 support requests. HTTP 429 includes Retry-After.
 
-## Team demo
-
-Open [the shared sandbox](https://tomato.vectorbase.in/ops/?demo=1) or choose **Open team demo** on the hosted sign-in page. No password is needed for sample data. Click Start, then Live operations to watch simulated riders. Up to 30 orders and 15 riders share one run. Anyone in the demo can see the same sample data and stop a run. Do not enter personal information.
-
-Production uses the ordinary login and keeps ENABLE_EVAL_ENDPOINTS=false. The demo runs a separate executable in apps/api/src/demo.ts with a dedicated database, Redis, worker, signing values and private evaluation API. Only the allowlisted views, tracking, support and simulator controls are exposed. The simulator sends payments to its own internal loopback API. No external AI key is required.
-
-For the VM setup see docs/demo.compose.yaml. Use a separate Compose project directory containing this file as compose.yaml, compiled dist/apps/api, and a private .env containing independent DEMO_DB_PASSWORD, DEMO_JWT_SECRET and DEMO_WEBHOOK_SECRET random hex values. Build the main Dockerfile with the matching source and substitute its image tag in the demo compose file. Route /demo/* through Caddy with handle_path to 127.0.0.1:3100. Build the client with VITE_TEAM_DEMO=true to display the team link. Only enable this link with the separate sandbox available. Monitor disk usage as sample records accumulate.
-
 ## Tests and load drivers
 
 Use an isolated migrated database, Redis and evaluation settings. Run the worker during integration and concurrency tests. Tests start their own Supertest API. The CLI drivers need both processes and API_URL pointing to that API. They write through HTTP and read PostgreSQL for final timing and offer audits. Do not aim them at production. Each run persists data. The simulator now takes its riders offline after each run. Stop lets accepted deliveries finish and cancels the run's remaining open orders through authenticated status requests. If a process crashes, wait at least 60 seconds for stale riders to expire before repeating in that region.
