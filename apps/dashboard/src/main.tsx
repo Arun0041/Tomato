@@ -96,6 +96,10 @@ function Countdown({ expires }: { expires: string }) {
   }, []);
   return <>{Math.max(0, Math.ceil((Date.parse(expires) - now) / 1000))} s</>;
 }
+const teamEmail =
+  location.hostname === "tomato.vectorbase.in"
+    ? "admin@tomato.vectorbase.in"
+    : "";
 function App() {
   const [payment, filterPayment] = useState(""),
     [action, setAction] = useState(""),
@@ -185,9 +189,9 @@ function App() {
   }, [page, data, selected]);
   if (!token)
     return (
-      <main className="grid min-h-screen place-items-center">
+      <main className="grid min-h-screen place-items-center p-4">
         <form
-          className="card grid gap-4 w-80"
+          className="card grid gap-3 w-full max-w-sm"
           onSubmit={async (e) => {
             e.preventDefault();
             try {
@@ -206,8 +210,20 @@ function App() {
           <h1>
             Tomato <small>Operations</small>
           </h1>
-          <input name="email" type="email" placeholder="Admin email" required />
+          <label htmlFor="team-email">Admin email</label>
           <input
+            id="team-email"
+            defaultValue={teamEmail}
+            name="email"
+            type="email"
+            autoComplete="username"
+            placeholder="Admin email"
+            required
+          />
+          <label htmlFor="team-password">Password</label>
+          <input
+            id="team-password"
+            autoComplete="current-password"
             name="password"
             type="password"
             placeholder="Password"
